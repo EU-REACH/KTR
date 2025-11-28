@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>규제대응 자가진단 (MVP)</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/normalize.css@8.0.1/normalize.css">
+<style>
+  body { font-family: "Noto Sans KR", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; background:#f3f6f9; color:#111; margin:0; padding:24px;}
+  .wrap { max-width:980px; margin:0 auto; background:#fff; border:1px solid #e1e4e8; border-radius:8px; padding:28px; box-shadow:0 2px 6px rgba(18,22,26,0.04);}
+  h1 { margin:0 0 8px; font-size:20px; color:#122; }
+  p.lead { margin:0 0 18px; color:#334; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  label { display:block; font-size:13px; margin-bottom:6px; color:#223; }
+  input[type="text"], input[type="number"], select, textarea { width:100%; padding:8px 10px; border:1px solid #d6d9dc; border-radius:6px; font-size:14px; box-sizing:border-box; }
+  .checkboxes label { display:flex; align-items:center; gap:8px; margin-bottom:8px; font-size:14px; }
+  .section { margin-top:18px; }
+  .btn { display:inline-block; background:#1f6feb; color:#fff; padding:10px 14px; border-radius:6px; text-decoration:none; border:none; cursor:pointer; font-size:14px; }
+  .btn.secondary { background:#6b7280; }
+  .result { margin-top:18px; padding:16px; border:1px solid #e2e8f0; border-radius:8px; background:#fbfdff; }
+  .bar { height:14px; background:#e6eefc; border-radius:8px; overflow:hidden; margin-top:8px; }
+  .bar > i { display:block; height:100%; background:linear-gradient(90deg,#f59e0b,#ef4444); width:0%; }
+  table.spec { width:100%; border-collapse:collapse; margin-top:10px; font-size:13px; }
+  table.spec td, table.spec th { border:1px solid #eef2f7; padding:8px; text-align:left; }
+  .note { font-size:13px; color:#6b7280; margin-top:8px; }
+  footer { margin-top:20px; font-size:13px; color:#6b7280; }
+</style>
+</head>
+<body>
+<div class="wrap" role="main">
+  <h1>규제대응 자가진단 (MVP)</h1>
+  <p class="lead">간단한 입력으로 규제대응 필요도(0–100)를 산출합니다. 아는 항목만 입력하십시오. (기관용 문체)</p>
+
+  <form id="checkForm" onsubmit="return false;">
+    <div class="grid">
+      <div>
+        <label>회사명 (선택)</label>
+        <input type="text" id="company" placeholder="회사명 입력 (선택)">
+      </div>
+      <div>
+        <label>제품명 / 물질명</label>
+        <input type="text" id="product" placeholder="예: A-바인더">
+      </div>
+      <div>
+        <label>CAS No. (있다면)</label>
+        <input type="text" id="cas" placeholder="예: 000-00-0">
+      </div>
+      <div>
+        <label>연간 제조/수입량 (톤/년)</label>
+        <input type="number" id="tonnage" min="0" step="0.01" value="0">
+      </div>
+      <div>
+        <label>주요 용도</label>
+        <select id="use">
+          <option value="industrial">산업용(폐쇄공정)</option>
+          <option value="consumer">소비재(피부·호흡 노출 가능)</option>
+          <option value="research">연구·시험용</option>
+          <option value="other">기타</option>
+        </select>
+      </div>
+      <div>
+        <label>공급망 역할</label>
+        <select id="role">
+          <option value="manufacturer">제조자</option>
+          <option value="importer">수입자</option>
+          <option value="downstream">다운스트림 유저</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="section">
+      <label>문서 보유 여부 (해당 시 체크)</label>
+      <div class="checkboxes">
+        <label><input type="checkbox" id="hasSDS"> SDS 보유</label>
+        <label><input type="checkbox" id="hasCOA"> COA(성적서) 보유</label>
+        <label><input type="checkbox" id="hasAnalysis"> 분석보고서(예: GC-MS) 보유</label>
+      </div>
+    </div>
+
+    <div class="section">
+      <label>특이성 (해당 시 체크)</label>
+      <div class="checkboxes">
+        <label><input type="checkbox" id="isNano"> 나노물질 특성</label>
+        <label><input type="checkbox" id="isPFAS"> PFAS 계열 의심</label>
+        <label><input type="checkbox" id="isCMR"> CMR(발암·변이·생식독성) 의심</label>
+        <label><input type="checkbox" id="hasMonomerIssue"> 고분자: 잔류모노머 정보 미확인</label>
+      </div>
+    </div>
+
+    <div class="section">
+      <label>법적 민감도 (해당 시 체크)</label>
+      <div class="checkboxes">
+        <label><input type="checkbox" id="recentAmend"> 최근 관련 법령 개정·검토 중</label>
+        <label><input type="checkbox" id="customerRequest"> 고객(바이어) 규제자료 요청 잦음</label>
+      </div>
+    </div>
+
+    <div style="margin-top:14px;">
+      <button class="btn" onclick="calculate()">결과 확인</button>
+      <button class="btn secondary" onclick="resetForm()" type="button">초기화</button>
+    </div>
+  </form>
+
+  <div id="resultArea" class="result" aria-live="polite" style="display:none;">
+    <div><strong>총점</strong> <span id="totalScore" style="font-size:20px; margin-left:8px;">0</span>/100</div>
+    <div class="bar" aria-hidden="true"><i id="barfill"></i></div>
+    <div style="margin-top:8px;"><strong>등급</strong> <span id="grade" style="margin-left:8px;font-weight:600;"></span></div>
+
+    <table class="spec" aria-describedby="breakdownDesc">
+      <thead>
+        <tr><th>카테고리</th><th>점수(배점)</th><th>설명</th></tr>
+      </thead>
+      <tbody id="breakdown">
+      </tbody>
+    </table>
+
+    <div id="recommend" style="margin-top:8px;"></div>
+
+    <div style="margin-top:12px;">
+      <button class="btn" onclick="downloadPDF()">PDF 저장</button>
+      <button class="btn secondary" onclick="mailtoConsult()">컨설팅 요청 이메일</button>
+      <button class="btn secondary" onclick="downloadCSV()">CSV로 다운로드</button>
+    </div>
+
+    <div class="note" style="margin-top:10px;">
+      <strong>면책:</strong> 본 도구는 1차 스크리닝용이며 법적·최종 해석을 대체하지 않습니다.
+    </div>
+  </div>
+
+  <footer>
+    <div>개발자: 내부 MVP용. 배포 전 보안·개인정보 동의 절차를 필수로 마련하십시오.</div>
+  </footer>
+</div>
+
+<!-- jsPDF CDN -->
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+
+<script>
+  // 가중치 설정 (총합 100)
+  const weights = {
+    documentation: 20, // SDS/COA/analysis
+    tonnage: 25,
+    use: 20,
+    characteristics: 15,
+    uncertainty: 10,
+    legal: 10
+  };
+
+  function calculate() {
+    // 입력값 읽기
+    const company = document.getElementById('company').value.trim();
+    const product = document.getElementById('product').value.trim() || '(미기재)';
+    const cas = document.getElementById('cas').value.trim();
+    const ton = parseFloat(document.getElementById('tonnage').value) || 0;
+    const use = document.getElementById('use').value;
+    const role = document.getElementById('role').value;
+
+    const hasSDS = document.getElementById('hasSDS').checked;
+    const hasCOA = document.getElementById('hasCOA').checked;
+    const hasAnalysis = document.getElementById('hasAnalysis').checked;
+
+    const isNano = document.getElementById('isNano').checked;
+    const isPFAS = document.getElementById('isPFAS').checked;
+    const isCMR = document.getElementById('isCMR').checked;
+    const hasMonomerIssue = document.getElementById('hasMonomerIssue').checked;
+
+    const recentAmend = document.getElementById('recentAmend').checked;
+    const customerRequest = document.getElementById('customerRequest').checked;
+
+    // 카테고리별 점수 산출
+    // 1) documentation (0-20)
+    let docScore = 0;
+    const docCount = (hasSDS?1:0) + (hasCOA?1:0) + (hasAnalysis?1:0) + (cas?1:0);
+    if (docCount >= 4) docScore = weights.documentation;
+    else if (docCount === 3) docScore = Math.round(weights.documentation * 0.75);
+    else if (docCount === 2) docScore = Math.round(weights.documentation * 0.45);
+    else if (docCount === 1) docScore = Math.round(weights.documentation * 0.15);
+    else docScore = 0;
+
+    // 2) tonnage (0-25) : 클수록 규제관심도 ↑ (점수 높음)
+    let tonScore = 0;
+    if (ton <= 0) tonScore = 0;
+    else if (ton > 0 && ton < 1) tonScore = Math.round(weights.tonnage * 0.2);
+    else if (ton >=1 && ton < 10) tonScore = Math.round(weights.tonnage * 0.4);
+    else if (ton >=10 && ton < 100) tonScore = Math.round(weights.tonnage * 0.8);
+    else tonScore = weights.tonnage;
+
+    // 3) use/exposure (0-20) : 소비자 노출↑ -> 점수 크게
+    let useScore = 0;
+    if (use === 'consumer') useScore = weights.use;
+    else if (use === 'other') useScore = Math.round(weights.use * 0.6);
+    else if (use === 'industrial') useScore = Math.round(weights.use * 0.25);
+    else if (use === 'research') useScore = Math.round(weights.use * 0.1);
+
+    // 4) characteristics (0-15)
+    let charScore = 0;
+    const charCount = (isNano?1:0) + (isPFAS?1:0) + (isCMR?1:0);
+    if (charCount >= 2) charScore = weights.characteristics;
+    else if (charCount === 1) charScore = Math.round(weights.characteristics * 0.6);
+    else charScore = 0;
+    // monomer issue increases uncertainty category instead:
+    let uncertaintyScore = 0;
+    if (hasMonomerIssue) uncertaintyScore += Math.round(weights.uncertainty * 0.7);
+
+    // 5) uncertainty (0-10) : 문서 미비/모름 등
+    const missingDocs = (!hasSDS?1:0) + (!hasCOA?1:0) + (!hasAnalysis?1:0);
+    if (missingDocs >= 2) uncertaintyScore = Math.max(uncertaintyScore, weights.uncertainty);
+    else if (missingDocs === 1) uncertaintyScore = Math.max(uncertaintyScore, Math.round(weights.uncertainty * 0.5));
+
+    // 6) legal sensitivity (0-10)
+    let legalScore = 0;
+    let legalFlags = (recentAmend?1:0) + (customerRequest?1:0);
+    if (legalFlags >= 2) legalScore = weights.legal;
+    else if (legalFlags === 1) legalScore = Math.round(weights.legal * 0.6);
+    else legalScore = 0;
+
+    // 총합(0-100). 해석: 점수가 높을수록 규제 '주의' 필요 (우선순위)
+    const total = docScore + tonScore + useScore + charScore + uncertaintyScore + legalScore;
+    const totalClamped = Math.min(100, Math.max(0, total));
+
+    // 등급 판단 (역해석: 총점이 높을수록 대응 시급)
+    let grade = '';
+    if (totalClamped <= 30) grade = 'LOW (모니터링 권고)';
+    else if (totalClamped <= 60) grade = 'MEDIUM (추가자료 보강 권고)';
+    else if (totalClamped <= 80) grade = 'HIGH (단기 컨설팅 권고)';
+    else grade = 'CRITICAL (긴급 컨설팅 필요)';
+
+    // 결과 표기
+    document.getElementById('totalScore').textContent = totalClamped;
+    const fill = document.getElementById('barfill');
+    fill.style.width = totalClamped + '%';
+
+    document.getElementById('grade').textContent = grade;
+
+    // breakdown 테이블 채우기
+    const breakdown = document.getElementById('breakdown');
+    breakdown.innerHTML = `
+      <tr><td>문서(문서명/성적서 등)</td><td>${docScore} / ${weights.documentation}</td><td>SDS:${hasSDS? '있음':'없음'}, COA:${hasCOA? '있음':'없음'}, 분석:${hasAnalysis? '있음':'없음'}, CAS:${cas? '있음':'없음'}</td></tr>
+      <tr><td>톤수</td><td>${tonScore} / ${weights.tonnage}</td><td>연간 ${ton} 톤</td></tr>
+      <tr><td>용도·노출</td><td>${useScore} / ${weights.use}</td><td>${use === 'consumer' ? '소비재(노출 우려)' : use}</td></tr>
+      <tr><td>특성(나노/PFAS/CMR)</td><td>${charScore} / ${weights.characteristics}</td><td>${isNano? '나노 ':' '}${isPFAS? 'PFAS ':' '}${isCMR? 'CMR':''}</td></tr>
+      <tr><td>불확실성(문서부족·모노머 미확인)</td><td>${uncertaintyScore} / ${weights.uncertainty}</td><td>${hasMonomerIssue? '고분자 모노머 정보 불명':''}</td></tr>
+      <tr><td>법적 민감도</td><td>${legalScore} / ${weights.legal}</td><td>${recentAmend? '법령 개정/검토':''} ${customerRequest? '고객 요청 잦음':''}</td></tr>
+    `;
+
+    // 권고문 생성
+    let rec = `<strong>권고사항 요약</strong><ul>`;
+    if (totalClamped <= 30) {
+      rec += `<li>현재는 모니터링 수준입니다. 분기별 규제 업데이트 확인을 권고합니다.</li>`;
+    } else if (totalClamped <= 60) {
+      rec += `<li>2주 내 내부 자료(특히 SDS/COA/분석보고서) 보강을 권고합니다.</li>`;
+      if (!hasSDS) rec += `<li>SDS 확보 또는 공급사에 SDS 요청을 권합니다.</li>`;
+    } else if (totalClamped <= 80) {
+      rec += `<li>단기(1~2주) 내 컨설팅을 통해 등록·시험 필요 여부를 점검하십시오.</li>`;
+      rec += `<li>SDS·잔류모노머 분석 등 우선 보강 항목을 확인하십시오.</li>`;
+    } else {
+      rec += `<li>긴급한 외부 컨설팅이 필요합니다. 즉시 전문가와 상담하십시오.</li>`;
+      rec += `<li>가능하면 관련 자료(PDF)를 준비하여 컨설턴트에게 제공하십시오.</li>`;
+    }
+    rec += `</ul>`;
+    document.getElementById('recommend').innerHTML = rec;
+
+    // 결과 노출
+    document.getElementById('resultArea').style.display = 'block';
+
+    // 저장 가능한 요약 데이터
+    window.lastSummary = {
+      timestamp: new Date().toISOString(),
+      company, product, cas, ton, use, role,
+      docScore, tonScore, useScore, charScore, uncertaintyScore, legalScore, total: totalClamped, grade
+    };
+  }
+
+  function resetForm() {
+    document.getElementById('checkForm').reset();
+    document.getElementById('resultArea').style.display = 'none';
+    window.lastSummary = null;
+    document.getElementById('barfill').style.width = '0%';
+  }
+
+  // PDF 생성
+  async function downloadPDF() {
+    if (!window.lastSummary) { alert('먼저 결과를 확인하십시오.'); return; }
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF();
+    const s = window.lastSummary;
+    doc.setFontSize(14);
+    doc.text('규제대응 자가진단 리포트', 14, 18);
+    doc.setFontSize(11);
+    doc.text(`작성일: ${s.timestamp}`, 14, 28);
+    doc.text(`회사명: ${s.company || '(미기재)'}`, 14, 36);
+    doc.text(`제품/물질명: ${s.product}`, 14, 44);
+    doc.text(`CAS: ${s.cas || '(미기재)'}    연간톤수: ${s.ton} t/년`, 14, 52);
+    doc.text(`총점: ${s.total} /100    등급: ${s.grade}`, 14, 60);
+    doc.text('카테고리별 점수:', 14, 72);
+    doc.text(` - 문서: ${s.docScore}`, 18, 80);
+    doc.text(` - 톤수: ${s.tonScore}`, 18, 88);
+    doc.text(` - 용도: ${s.useScore}`, 18, 96);
+    doc.text(` - 특성: ${s.charScore}`, 18, 104);
+    doc.text(` - 불확실성: ${s.uncertaintyScore}`, 18, 112);
+    doc.text(` - 법적민감도: ${s.legalScore}`, 18, 120);
+
+    doc.setFontSize(10);
+    doc.text('면책: 본 리포트는 1차 스크리닝용이며 법적 해석을 대체하지 않습니다.', 14, 140);
+    const filename = `자가진단_${s.product.replace(/\s+/g,'_') || '제품'}_${(new Date()).toISOString().slice(0,10)}.pdf`;
+    doc.save(filename);
+  }
+
+  // mailto (요약 텍스트만 자동 전송; 파일 첨부는 수동)
+  function mailtoConsult() {
+    if (!window.lastSummary) { alert('먼저 결과를 확인하십시오.'); return; }
+    const s = window.lastSummary;
+    const subject = encodeURIComponent(`[컨설팅요청] 규제대응 자가진단 결과 - ${s.product}`);
+    const body = encodeURIComponent(
+      `회사: ${s.company || '(미기재)'}\n제품: ${s.product}\nCAS: ${s.cas || '(미기재)'}\n연간톤수: ${s.ton} t/년\n총점: ${s.total} /100 (${s.grade})\n\n요약: 초기 진단 결과입니다. 상세 상담 요청합니다.\n(첨부: PDF 리포트 가능)\n`
+    );
+    // 사전 등록된 컨설팅 이메일을 넣거나 (예: consult@example.com)
+    const to = ''; // 수신자 이메일을 넣으십시오.
+    const mail = `mailto:${to}?subject=${subject}&body=${body}`;
+    window.location.href = mail;
+    alert('메일창이 열리면 PDF 파일을 수동으로 첨부하여 전송해 주십시오.');
+  }
+
+  // CSV 다운로드
+  function downloadCSV() {
+    if (!window.lastSummary) { alert('먼저 결과를 확인하십시오.'); return; }
+    const s = window.lastSummary;
+    const headers = ['timestamp','company','product','cas','ton','use','role','docScore','tonScore','useScore','charScore','uncertaintyScore','legalScore','total','grade'];
+    const row = headers.map(h => JSON.stringify(s[h]||'')).join(',');
+    const csv = headers.join(',') + '\n' + row;
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `자가진단_${s.product.replace(/\s+/g,'_') || '제품'}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+</script>
+</body>
+</html>
